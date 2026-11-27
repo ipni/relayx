@@ -11,9 +11,9 @@ import (
 )
 
 // testImportOption runs importOption on the import flags parsed from args
-func testImportOption(t *testing.T, args ...string) (relayx.ServerOption, error) {
+func testImportOption(t *testing.T, args ...string) ([]relayx.ServerOption, error) {
 	var (
-		opt relayx.ServerOption
+		opt []relayx.ServerOption
 		err error
 	)
 	app := &cli.App{
@@ -38,14 +38,16 @@ func TestImportOption(t *testing.T) {
 		name string
 		args []string
 		err  string
+		opts int
 	}{
-		{"off", nil, ""},
-		{"on", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", token, "--importPartBytes", "1024"}, ""},
-		{"token file without listen", []string{"--importTokenFile", token}, "importTokenFile is set"},
-		{"part bytes without listen", []string{"--importPartBytes", "1024"}, "importPartBytes is set"},
-		{"no token file", []string{"--importListen", "127.0.0.1:0"}, "required"},
-		{"missing token file", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", filepath.Join(dir, "missing")}, "failed to read"},
-		{"empty token file", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", empty}, "is empty"},
+		{"off", nil, "", 0},
+		{"on", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", token, "--importPartBytes", "1024", "--importMaxKeyBytes", "8192"}, "", 2},
+		{"token file without listen", []string{"--importTokenFile", token}, "importTokenFile is set", 0},
+		{"part bytes without listen", []string{"--importPartBytes", "1024"}, "importPartBytes is set", 0},
+		{"max key bytes without listen", []string{"--importMaxKeyBytes", "8192"}, "importMaxKeyBytes is set", 0},
+		{"no token file", []string{"--importListen", "127.0.0.1:0"}, "required", 0},
+		{"missing token file", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", filepath.Join(dir, "missing")}, "failed to read", 0},
+		{"empty token file", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", empty}, "is empty", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opt, err := testImportOption(t, tc.args...)
@@ -54,7 +56,7 @@ func TestImportOption(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			require.NotNil(t, opt)
+			require.Len(t, opt, tc.opts)
 		})
 	}
 }

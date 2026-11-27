@@ -2,8 +2,10 @@ package relayx
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/ipni/go-indexer-core"
+	"github.com/ipni/go-indexer-core/importer/importhttp"
 )
 
 type (
@@ -15,12 +17,14 @@ type (
 		importListenAddr              string
 		importToken                   string
 		importPartBytes               uint64
+		importMaxKeyBytes             int
 	}
 )
 
 func newServerOptions(opts ...ServerOption) (*serverOptions, error) {
 	o := &serverOptions{
-		listenAddr: ":8080",
+		listenAddr:        ":8080",
+		importMaxKeyBytes: importhttp.DefaultMaxKeyBytes,
 	}
 	for _, apply := range opts {
 		if err := apply(o); err != nil {
@@ -73,6 +77,20 @@ func WithImport(addr, token string, partBytes uint64) ServerOption {
 		o.importListenAddr = addr
 		o.importToken = token
 		o.importPartBytes = partBytes
+		return nil
+	}
+}
+
+// WithImportMaxKeyBytes sets the most bytes of a key that the import
+// sender sends, importhttp.DefaultMaxKeyBytes by default: it drops an entry
+// with a longer key, and logs it. The importing indexer's limit must be at
+// least as high.
+func WithImportMaxKeyBytes(n int) ServerOption {
+	return func(o *serverOptions) error {
+		if n < 1 {
+			return fmt.Errorf("the import key limit must be positive, not %d", n)
+		}
+		o.importMaxKeyBytes = n
 		return nil
 	}
 }

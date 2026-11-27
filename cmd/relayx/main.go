@@ -14,6 +14,7 @@ import (
 	"github.com/cockroachdb/pebble/v2/bloom"
 	"github.com/ipfs/go-log/v2"
 	"github.com/ipni/go-indexer-core"
+	"github.com/ipni/go-indexer-core/importer/importhttp"
 	"github.com/ipni/go-indexer-core/store/pebble"
 	"github.com/ipni/relayx"
 	"github.com/urfave/cli/v2"
@@ -90,7 +91,7 @@ func main() {
 					if httpShutdownTimeout < 0 {
 						return fmt.Errorf("httpShutdownTimeout must be >= 0, got %s", httpShutdownTimeout)
 					}
-					importOpt, err := importOption(cctx)
+					importOpts, err := importOption(cctx)
 					if err != nil {
 						return err
 					}
@@ -140,12 +141,11 @@ func main() {
 					default:
 						return fmt.Errorf("unknown delegate: %s", d)
 					}
-					server, err := relayx.NewServer(
+					server, err := relayx.NewServer(append([]relayx.ServerOption{
 						relayx.WithListenAddr(cctx.String("listen")),
 						relayx.WithDelegateIndexer(delegate),
 						relayx.WithExportMeteringProviderMetrics(cctx.Bool("meteringExportProviderMetrics")),
-						importOpt,
-					)
+					}, importOpts...)...)
 					if err != nil {
 						return err
 					}
@@ -187,21 +187,26 @@ var importFlags = []cli.Flag{
 		Usage:       "Roughly how many bytes of keys and values each import part holds. Only with --importListen.",
 		DefaultText: "128 MiB",
 	},
+	&cli.IntFlag{
+		Name:  "importMaxKeyBytes",
+		Usage: "Longest key the import sends, in bytes. An entry with a longer key is left out and logged. The importing indexer's --max-key-bytes must be at least as high. Only with --importListen.",
+		Value: importhttp.DefaultMaxKeyBytes,
+	},
 }
 
-// importOption returns the server option of the import flags. The import
+// importOption returns the server options of the import flags. The import
 // is off when importListen is empty, and the other import flags are then
 // an error, so that a missing importListen does not leave the import off
 // unnoticed.
-func importOption(cctx *cli.Context) (relayx.ServerOption, error) {
+func importOption(cctx *cli.Context) ([]relayx.ServerOption, error) {
 	addr := cctx.String("importListen")
 	if addr == "" {
-		for _, name := range []string{"importTokenFile", "importPartBytes"} {
+		for _, name := range []string{"importTokenFile", "importPartBytes", "importMaxKeyBytes"} {
 			if cctx.IsSet(name) {
 				return nil, fmt.Errorf("%s is set but importListen is empty", name)
 			}
 		}
-		return relayx.WithImport("", "", 0), nil
+		return nil, nil
 	}
 	path := cctx.Path("importTokenFile")
 	if path == "" {
@@ -215,7 +220,10 @@ func importOption(cctx *cli.Context) (relayx.ServerOption, error) {
 	if token == "" {
 		return nil, fmt.Errorf("import token file %s is empty", path)
 	}
-	return relayx.WithImport(addr, token, cctx.Uint64("importPartBytes")), nil
+	return []relayx.ServerOption{
+		relayx.WithImport(addr, token, cctx.Uint64("importPartBytes")),
+		relayx.WithImportMaxKeyBytes(cctx.Int("importMaxKeyBytes")),
+	}, nil
 }
 
 func shutdown(server *relayx.Server, delegate indexer.Interface, httpShutdownTimeout time.Duration) error {

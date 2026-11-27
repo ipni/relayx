@@ -108,6 +108,8 @@ func TestImportOptions(t *testing.T) {
 	require.ErrorContains(t, err, "token")
 	_, err = NewServer(WithDelegateIndexer(&MockDelegate{}), WithImport("127.0.0.1:0", testImportToken, 0))
 	require.ErrorContains(t, err, "pebble")
+	_, err = NewServer(WithDelegateIndexer(&MockDelegate{}), WithImportMaxKeyBytes(0))
+	require.ErrorContains(t, err, "key limit")
 
 	// The import is off by default
 	server, err := NewServer(WithListenAddr("127.0.0.1:0"), WithDelegateIndexer(&MockDelegate{}))

@@ -52,7 +52,7 @@ func newImportHandler(opts *serverOptions) (http.Handler, error) {
 	for _, kind := range pebble.Kinds {
 		sources[kind] = src
 	}
-	return importhttp.NewSender(sources, opts.importToken, importhttp.WithPartBytes(opts.importPartBytes))
+	return importhttp.NewSender(sources, opts.importToken, importhttp.WithPartBytes(opts.importPartBytes), importhttp.WithSenderMaxKeyBytes(opts.importMaxKeyBytes))
 }
 
 // Start starts the HTTP server, and the import listener when the import is
