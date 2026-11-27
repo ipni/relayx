@@ -124,7 +124,7 @@ unless `--importListen` is set:
 | --- | --- | --- |
 | `--importListen` | off | `host:port` of the import listener. |
 | `--importTokenFile` | — | File holding the token that every import request must carry as `Authorization: Bearer <token>`. Required with `--importListen`. Whitespace around it is ignored. |
-| `--importPartBytes` | 128 MiB | Roughly how many bytes of keys and values each part holds. |
+| `--importPartBytes` | 128 MiB | Roughly how many bytes of keys and values each part holds. Only with `--importListen`. |
 
 The sender has no request limit of its own: the importing indexer decides how
 many parts it reads at once. Stopping relayx cancels the parts in flight and

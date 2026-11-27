@@ -31,7 +31,7 @@ func main() {
 			{
 				Name:  "serve",
 				Usage: "Start the relayx server",
-				Flags: []cli.Flag{
+				Flags: append([]cli.Flag{
 					&cli.StringFlag{
 						Name:  "listen",
 						Usage: "Address to listen on (default: :8080)",
@@ -84,20 +84,7 @@ func main() {
 						Name:  "meteringCleanup",
 						Usage: "During a metering scan, drop multihash slots whose value record is already gone. A newer advertisement of that slot is kept.",
 					},
-					&cli.StringFlag{
-						Name:  "importListen",
-						Usage: "Address of the import listener, which serves the pebble store's data to an indexer that imports it. Empty leaves the import off.",
-					},
-					&cli.PathFlag{
-						Name:  "importTokenFile",
-						Usage: "File that holds the bearer token every import request must carry. Required with --importListen.",
-					},
-					&cli.Uint64Flag{
-						Name:        "importPartBytes",
-						Usage:       "Roughly how many bytes of keys and values each import part holds.",
-						DefaultText: "128 MiB",
-					},
-				},
+				}, importFlags...),
 				Action: func(cctx *cli.Context) error {
 					httpShutdownTimeout := cctx.Duration("httpShutdownTimeout")
 					if httpShutdownTimeout < 0 {
@@ -184,11 +171,36 @@ func main() {
 	}
 }
 
+// importFlags are the flags of the import listener, which importOption
+// reads
+var importFlags = []cli.Flag{
+	&cli.StringFlag{
+		Name:  "importListen",
+		Usage: "Address of the import listener, which serves the pebble store's data to an indexer that imports it. Empty leaves the import off.",
+	},
+	&cli.PathFlag{
+		Name:  "importTokenFile",
+		Usage: "File that holds the bearer token every import request must carry. Required with --importListen.",
+	},
+	&cli.Uint64Flag{
+		Name:        "importPartBytes",
+		Usage:       "Roughly how many bytes of keys and values each import part holds. Only with --importListen.",
+		DefaultText: "128 MiB",
+	},
+}
+
 // importOption returns the server option of the import flags. The import
-// is off when importListen is empty.
+// is off when importListen is empty, and the other import flags are then
+// an error, so that a missing importListen does not leave the import off
+// unnoticed.
 func importOption(cctx *cli.Context) (relayx.ServerOption, error) {
 	addr := cctx.String("importListen")
 	if addr == "" {
+		for _, name := range []string{"importTokenFile", "importPartBytes"} {
+			if cctx.IsSet(name) {
+				return nil, fmt.Errorf("%s is set but importListen is empty", name)
+			}
+		}
 		return relayx.WithImport("", "", 0), nil
 	}
 	path := cctx.Path("importTokenFile")
