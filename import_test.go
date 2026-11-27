@@ -64,13 +64,14 @@ func TestImportServesPebble(t *testing.T) {
 
 	want := map[importer.Kind]int{importer.KindRecords: 1, importer.KindContextMap: 1, importer.KindMultihashes: 100}
 	for _, kind := range pebble.Kinds {
-		_, entries, err := c.OpenStream(t.Context(), kind, nil, nil, 0)
+		_, stream, err := c.OpenStream(t.Context(), kind, nil, nil, 0)
 		require.NoError(t, err)
 		var n int
-		for _, err := range entries {
+		for _, err := range stream.All() {
 			require.NoError(t, err)
 			n++
 		}
+		require.NoError(t, stream.Close())
 		require.Equal(t, want[kind], n, kind)
 	}
 
@@ -86,9 +87,10 @@ func TestImportStopsBeforeDelegate(t *testing.T) {
 	delegate := testPebble(t, 20000)
 	server, c := testImportServer(t, delegate)
 
-	_, entries, err := c.OpenStream(t.Context(), importer.KindMultihashes, nil, []byte{0xff}, 0)
+	_, stream, err := c.OpenStream(t.Context(), importer.KindMultihashes, nil, []byte{0xff}, 0)
 	require.NoError(t, err)
-	next, stop := iter.Pull2(entries)
+	defer stream.Close()
+	next, stop := iter.Pull2(stream.All())
 	defer stop()
 	_, err, ok := next()
 	require.True(t, ok)
