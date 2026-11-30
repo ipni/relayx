@@ -147,10 +147,10 @@ func main() {
 						relayx.WithExportMeteringProviderMetrics(cctx.Bool("meteringExportProviderMetrics")),
 					}, importOpts...)...)
 					if err != nil {
-						return err
+						return errors.Join(err, delegate.Close())
 					}
 					if err := server.Start(); err != nil {
-						return err
+						return errors.Join(err, delegate.Close())
 					}
 					logger.Infow("Relayx server started", "address", cctx.String("listen"))
 					if addr := server.ImportAddr(); addr != nil {
