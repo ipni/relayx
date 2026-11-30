@@ -1,7 +1,6 @@
 package relayx
 
 import (
-	"context"
 	"crypto/rand"
 	"iter"
 	"net"
@@ -81,36 +80,16 @@ func TestImportServesPebble(t *testing.T) {
 	require.ErrorContains(t, err, "404")
 }
 
-// TestImportStopsBeforeDelegate checks that StopContext stops the import
-// listener with a part in flight, so the delegate closes cleanly after it.
-// importhttp's tests cover how a part in flight stops.
-func TestImportStopsBeforeDelegate(t *testing.T) {
-	delegate := testPebble(t, 20000)
-	server, c := testImportServer(t, delegate)
-
-	_, stream, err := c.OpenStream(t.Context(), importer.KindMultihashes, nil, []byte{0xff}, 0)
-	require.NoError(t, err)
-	defer stream.Close()
-	next, stop := iter.Pull2(stream.All())
-	defer stop()
-	_, err, ok := next()
-	require.True(t, ok)
-	require.NoError(t, err)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	require.NoError(t, server.StopContext(ctx))
-	require.Nil(t, server.ImportAddr())
-	require.NoError(t, delegate.Close())
-}
-
-// TestImportStopsWithServer checks that StopContext stops the HTTP server
-// while the import listener waits for a part whose reader does not read
-func TestImportStopsWithServer(t *testing.T) {
+// TestImportStops checks that StopContext stops the HTTP server and the
+// import listener together while the sender of a part is blocked on a reader
+// that does not read, and returns once the sender has returned, so that the
+// delegate closes cleanly after it: pebble refuses to close while the
+// sender's iterator is open.
+func TestImportStops(t *testing.T) {
 	// The part is far larger than the connection's buffers, so the sender
 	// blocks on its writes
 	delegate := testPebble(t, 1000000)
-	t.Cleanup(func() { require.NoError(t, delegate.Close()) })
+	t.Cleanup(func() { _ = delegate.Close() })
 	server, c := testImportServer(t, delegate)
 	addr := server.Addr().String()
 
@@ -140,6 +119,14 @@ func TestImportStopsWithServer(t *testing.T) {
 	}, time.Second, 10*time.Millisecond)
 	require.NoError(t, <-stopped)
 	require.Nil(t, server.Addr())
+	require.Nil(t, server.ImportAddr())
+	require.NoError(t, delegate.Close())
+
+	for err == nil {
+		_, err, ok = next()
+		require.True(t, ok, "the part ended whole")
+	}
+	require.False(t, importer.IsPermanent(err), "a part cut off by the stop is retried: %v", err)
 }
 
 func TestImportOptions(t *testing.T) {
