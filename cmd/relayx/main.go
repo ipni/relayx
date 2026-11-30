@@ -217,8 +217,8 @@ func importOption(cctx *cli.Context) ([]relayx.ServerOption, error) {
 		return nil, fmt.Errorf("failed to read import token file: %w", err)
 	}
 	token := strings.TrimSpace(string(b))
-	if token == "" {
-		return nil, fmt.Errorf("import token file %s is empty", path)
+	if err := importhttp.CheckToken(token); err != nil {
+		return nil, fmt.Errorf("import token file %s: %w", path, err)
 	}
 	return []relayx.ServerOption{
 		relayx.WithImport(addr, token, cctx.Uint64("importPartBytes")),

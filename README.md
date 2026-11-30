@@ -123,7 +123,7 @@ unless `--importListen` is set:
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--importListen` | off | `host:port` of the import listener. |
-| `--importTokenFile` | — | File holding the token that every import request must carry as `Authorization: Bearer <token>`. Required with `--importListen`. Whitespace around it is ignored. |
+| `--importTokenFile` | — | File holding the token that every import request must carry as `Authorization: Bearer <token>`. Required with `--importListen`. Whitespace around it is ignored; the token itself is printable ASCII without spaces or line breaks. |
 | `--importPartBytes` | 128 MiB | Roughly how many bytes of keys and values each part holds. Only with `--importListen`. |
 | `--importMaxKeyBytes` | 4096 | Longest key the import sends, in bytes. An entry with a longer key is left out and logged. The importing indexer's `--max-key-bytes` must be at least as high. Only with `--importListen`. |
 

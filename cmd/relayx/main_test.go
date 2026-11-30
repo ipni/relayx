@@ -33,6 +33,8 @@ func TestImportOption(t *testing.T) {
 	require.NoError(t, os.WriteFile(token, []byte(" secret\n"), 0o600))
 	empty := filepath.Join(dir, "empty")
 	require.NoError(t, os.WriteFile(empty, []byte(" \n"), 0o600))
+	twoLines := filepath.Join(dir, "two-lines")
+	require.NoError(t, os.WriteFile(twoLines, []byte("old\nnew\n"), 0o600))
 
 	for _, tc := range []struct {
 		name string
@@ -48,6 +50,7 @@ func TestImportOption(t *testing.T) {
 		{"no token file", []string{"--importListen", "127.0.0.1:0"}, "required", 0},
 		{"missing token file", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", filepath.Join(dir, "missing")}, "failed to read", 0},
 		{"empty token file", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", empty}, "is empty", 0},
+		{"token file with two lines", []string{"--importListen", "127.0.0.1:0", "--importTokenFile", twoLines}, "not printable ASCII", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			opt, err := testImportOption(t, tc.args...)
