@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"iter"
+	"net"
 	"testing"
 	"time"
 
@@ -101,6 +102,44 @@ func TestImportStopsBeforeDelegate(t *testing.T) {
 	require.NoError(t, server.StopContext(ctx))
 	require.Nil(t, server.ImportAddr())
 	require.NoError(t, delegate.Close())
+}
+
+// TestImportStopsWithServer checks that StopContext stops the HTTP server
+// while the import listener waits for a part whose reader does not read
+func TestImportStopsWithServer(t *testing.T) {
+	// The part is far larger than the connection's buffers, so the sender
+	// blocks on its writes
+	delegate := testPebble(t, 1000000)
+	t.Cleanup(func() { require.NoError(t, delegate.Close()) })
+	server, c := testImportServer(t, delegate)
+	addr := server.Addr().String()
+
+	_, stream, err := c.OpenStream(t.Context(), importer.KindMultihashes, nil, []byte{0xff}, 0)
+	require.NoError(t, err)
+	defer stream.Close()
+	next, stop := iter.Pull2(stream.All())
+	defer stop()
+	_, err, ok := next()
+	require.True(t, ok)
+	require.NoError(t, err)
+	// The sender fills the connection's buffers and blocks on a write, which
+	// the cancel of its request does not end
+	time.Sleep(time.Second)
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- server.StopContext(t.Context()) }()
+	// The HTTP server stops accepting at once, long before the import
+	// listener gives up on the part
+	require.Eventually(t, func() bool {
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			return true
+		}
+		_ = conn.Close()
+		return false
+	}, time.Second, 10*time.Millisecond)
+	require.NoError(t, <-stopped)
+	require.Nil(t, server.Addr())
 }
 
 func TestImportOptions(t *testing.T) {

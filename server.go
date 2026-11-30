@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 
 	"github.com/ipfs/go-log/v2"
 	"github.com/ipni/go-indexer-core/importer"
@@ -20,6 +21,9 @@ var (
 type Server struct {
 	*serverOptions
 	server *http.Server
+	// addr is the address of the running HTTP server, nil when it is not
+	// running
+	addr net.Addr
 
 	// importHandler serves the import, nil when the import is off
 	importHandler http.Handler
@@ -83,13 +87,19 @@ func (rx *Server) Start() error {
 	server := &http.Server{
 		Handler: rx.ServeMux(),
 	}
-	rx.server = server
+	rx.server, rx.addr = server, listen.Addr()
 	go func() {
 		if err := server.Serve(listen); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Errorw("server stopped erroneously", "error", err)
 		}
 	}()
 	return nil
+}
+
+// Addr returns the address of the running HTTP server, or nil when the
+// server is not running
+func (rx *Server) Addr() net.Addr {
+	return rx.addr
 }
 
 // ImportAddr returns the address of the running import listener, or nil
@@ -113,7 +123,7 @@ func (rx *Server) Stop() error {
 	if err != nil {
 		return err
 	}
-	rx.server = nil
+	rx.server, rx.addr = nil, nil
 	return nil
 }
 
@@ -121,7 +131,9 @@ func (rx *Server) Stop() error {
 // to finish. If ctx expires, remaining connections are closed immediately.
 // The import listener's requests, which stream for as long as a part takes,
 // are cancelled at once, and StopContext returns only once they have
-// returned (see importhttp.Server.Close).
+// returned (see importhttp.Server.Close). The import listener and the HTTP
+// server stop at the same time, so a slow import does not keep the HTTP
+// server accepting requests.
 //
 // StopContext does not close the delegate indexer; the caller must Flush and
 // Close it after StopContext returns so in-flight requests are not served
@@ -130,9 +142,13 @@ func (rx *Server) StopContext(ctx context.Context) error {
 	if rx.server == nil {
 		return nil
 	}
-	err := errors.Join(rx.stopImport(), rx.server.Shutdown(ctx))
-	rx.server = nil
-	return err
+	var importErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { importErr = rx.stopImport() })
+	err := rx.server.Shutdown(ctx)
+	wg.Wait()
+	rx.server, rx.addr = nil, nil
+	return errors.Join(importErr, err)
 }
 
 // stopImport closes the import listener, when it runs
