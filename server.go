@@ -65,6 +65,9 @@ func (rx *Server) Start() error {
 	if rx.server != nil {
 		return nil
 	}
+	// The mux registers the metric views, the import's among them, so it is
+	// built before either server takes a request
+	mux := rx.ServeMux()
 	listen, err := net.Listen("tcp", rx.listenAddr)
 	if err != nil {
 		return err
@@ -85,7 +88,7 @@ func (rx *Server) Start() error {
 		}()
 	}
 	server := &http.Server{
-		Handler: rx.ServeMux(),
+		Handler: mux,
 	}
 	rx.server, rx.addr = server, listen.Addr()
 	go func() {
