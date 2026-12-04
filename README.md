@@ -115,6 +115,39 @@ these relayx flags. storetheindex's admin `/metering` API forwards to relayx;
 `Indexer.Metering` in the storetheindex config applies only to a local pebble
 value store.
 
+### Pebble debug server
+
+A separate, token-protected listener serves read-only, low-level scans of the pebble database (pebble delegate only).
+It is off unless `--pebbleDebugListen` is set. Never expose it through a Service port or an ingress; reach it with
+`kubectl port-forward`.
+
+```bash
+export RELAYX_PEBBLE_DEBUG_TOKEN=$(openssl rand -hex 32)
+relayx serve --delegate pebble --pebbleDebugListen 127.0.0.1:8081
+
+curl -H "Authorization: Bearer $RELAYX_PEBBLE_DEBUG_TOKEN" \
+  'http://127.0.0.1:8081/pebble/debug/v0/iter?prefix=02&limit=1000'
+```
+
+`GET /pebble/debug/v0/iter` follows pebble's iterator. Keys are hex encoded and must not be empty. An argument not in
+the table below is an error.
+
+| Argument | Meaning |
+| --- | --- |
+| `lower`, `upper` | `IterOptions.LowerBound` (inclusive) and `UpperBound` (exclusive) |
+| `prefix` | Shorthand for the bounds of every key with this prefix. Not combined with `lower` or `upper` |
+| `seekGE` | Start at the first key ≥ this key, and scan forward |
+| `seekLT` | Start at the last key < this key, and scan backward |
+| `reverse` | Scan backward from the last key. Not combined with `seekGE` |
+| `limit` | Maximum keys returned, 1 to 1000000. Default 100 |
+| `keysOnly` | Leave out the values (no `value` field) |
+
+The response is NDJSON, one `{"key": "<hex>", "value": "<hex>"}` per line. A scan that fails after it started ends
+with an `{"error": "..."}` line. A scan that stopped at `limit` with keys left ends with a `{"more": true}` line. To
+continue, pass the last key with a `00` byte appended as `seekGE`
+when scanning forward, or the last key as `seekLT` when scanning backward. Repeat the same `prefix` or bounds on every
+page; without them the next page runs past them.
+
 ## License
 
 [SPDX-License-Identifier: Apache-2.0 OR MIT](LICENSE.md)

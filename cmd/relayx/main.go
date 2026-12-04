@@ -83,6 +83,15 @@ func main() {
 						Name:  "meteringCleanup",
 						Usage: "During a metering scan, drop multihash slots whose value record is already gone. A newer advertisement of that slot is kept.",
 					},
+					&cli.StringFlag{
+						Name:  "pebbleDebugListen",
+						Usage: "Address of the token-protected pebble debug server, such as 127.0.0.1:8081. Off when empty. Pebble delegate only. Never expose it through a Service or an ingress; reach it with kubectl port-forward.",
+					},
+					&cli.StringFlag{
+						Name:    "pebbleDebugToken",
+						Usage:   "Bearer token of the pebble debug server, at least 32 random bytes of printable ASCII without spaces. Required with --pebbleDebugListen. Prefer the environment variable: a flag value shows in ps and in pod specs.",
+						EnvVars: []string{"RELAYX_PEBBLE_DEBUG_TOKEN"},
+					},
 				},
 				Action: func(cctx *cli.Context) error {
 					httpShutdownTimeout := cctx.Duration("httpShutdownTimeout")
@@ -126,6 +135,12 @@ func main() {
 								TimeFill:              cctx.Float64("meteringTimeFill"),
 								ExportProviderMetrics: cctx.Bool("meteringExportProviderMetrics"),
 								Cleanup:               cctx.Bool("meteringCleanup"),
+							}))
+						}
+						if addr := cctx.String("pebbleDebugListen"); addr != "" {
+							pebbleOpts = append(pebbleOpts, pebble.WithDebugServer(pebble.DebugServerConfig{
+								ListenAddr: addr,
+								Token:      cctx.String("pebbleDebugToken"),
 							}))
 						}
 						var err error

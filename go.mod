@@ -7,7 +7,7 @@ require (
 	github.com/cockroachdb/pebble/v2 v2.1.7
 	github.com/ipfs/go-cid v0.6.2
 	github.com/ipfs/go-log/v2 v2.9.2
-	github.com/ipni/go-indexer-core v0.10.0
+	github.com/ipni/go-indexer-core v0.10.1-0.20261204140527-f23d6045238b
 	github.com/libp2p/go-libp2p v0.51.0
 	github.com/multiformats/go-multihash v0.3.0
 	github.com/prometheus/client_golang v1.25.0
