@@ -23,6 +23,6 @@ COPY --from=jemalloc \
     /lib/x86_64-linux-gnu/libgcc_s.so.1 \
     /usr/lib/x86_64-linux-gnu/
 ENV LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2
-ENV MALLOC_CONF=background_thread:true,narenas:2,dirty_decay_ms:0,muzzy_decay_ms
+ENV MALLOC_CONF=background_thread:true,narenas:2,dirty_decay_ms:0,muzzy_decay_ms:0
 
 ENTRYPOINT ["/usr/bin/relayx"]
