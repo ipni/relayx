@@ -1,4 +1,6 @@
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27-bookworm AS build
+# Let go.mod's go line pull a newer patch toolchain if this image is older.
+ENV GOTOOLCHAIN=auto
 
 WORKDIR /go/src/relayx
 
