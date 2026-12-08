@@ -17,7 +17,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
       - name: Ensure go.mod and go.sum are tidy
         run: |
           go mod tidy
@@ -26,8 +26,8 @@ jobs:
       - name: Run Go Vet
         run: go vet ./...
       - name: Run Staticcheck
-        # https://github.com/dominikh/go-tools/releases/tag/2025.1.1
-        run: go run honnef.co/go/tools/cmd/staticcheck@b8ec13ce4d00445d75da053c47498e6f9ec5d7d6 ./...
+        # https://github.com/dominikh/go-tools/releases/tag/2026.2.2
+        run: go run honnef.co/go/tools/cmd/staticcheck@54455593555daf6bfcf3c480faaada7de3145357 ./...
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -37,6 +37,6 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
       - name: Run tests
         run: go test ./...
