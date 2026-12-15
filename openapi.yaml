@@ -49,8 +49,8 @@ paths:
             type: string
         - name: context_id
           in: path
-          description: Base64 encoded Context ID. If unspecified, empty context ID will be used, i.e. the top level ad context ID.
-          required: false
+          description: Base64 encoded Context ID. For the empty context ID, use /ipni/v0/relay/ingest/{provider_id}/.
+          required: true
           schema:
             type: string
       requestBody:
@@ -89,7 +89,70 @@ paths:
             type: string
         - name: context_id
           in: path
-          description: Base64 encoded Context ID
+          description: Base64 encoded Context ID. For the empty context ID, use /ipni/v0/relay/ingest/{provider_id}/.
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /ipni/v0/relay/ingest/{provider_id}/:
+    put:
+      summary: Ingest entries for a provider and the empty context.
+      description: Adds entries to the index for a specific provider and the empty context ID, i.e. the top level ad context ID.
+      tags:
+        - ingest
+      parameters:
+        - name: provider_id
+          in: path
+          description: Provider ID
+          required: true
+          schema:
+            type: string
+      requestBody:
+        description: Ingest request body
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestPutRequest"
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Remove a provider's empty context.
+      description: Removes entries associated with a specific provider and the empty context ID. Without the trailing slash, the path removes the whole provider.
+      tags:
+        - ingest
+      parameters:
+        - name: provider_id
+          in: path
+          description: Provider ID
           required: true
           schema:
             type: string
@@ -110,9 +173,43 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 
   /ipni/v0/relay/ingest/{provider_id}:
+    put:
+      summary: Ingest entries for a provider and the empty context.
+      description: The same as PUT /ipni/v0/relay/ingest/{provider_id}/, for older clients that leave out the trailing slash.
+      tags:
+        - ingest
+      parameters:
+        - name: provider_id
+          in: path
+          description: Provider ID
+          required: true
+          schema:
+            type: string
+      requestBody:
+        description: Ingest request body
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestPutRequest"
+      responses:
+        "202":
+          description: Accepted
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
     delete:
       summary: Remove a provider.
-      description: Removes all entries associated with a specific provider.
+      description: Removes all entries associated with a specific provider. To remove only the empty context ID, use /ipni/v0/relay/ingest/{provider_id}/.
       tags:
         - ingest
       parameters:
