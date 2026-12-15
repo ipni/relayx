@@ -575,6 +575,16 @@ func TestIngestDeleteProviderContextHandler(t *testing.T) {
 			expectedError:  "invalid context ID",
 		},
 		{
+			name:       "empty context",
+			providerID: validPeerID.String(),
+			mockRemoveProviderContextFunc: func(pid peer.ID, ctx []byte) error {
+				assert.Equal(t, validPeerID, pid)
+				assert.Empty(t, ctx)
+				return nil
+			},
+			expectedStatus: http.StatusAccepted,
+		},
+		{
 			name:       "delegate remove fails",
 			providerID: validPeerID.String(),
 			contextID:  validContextIDEncoded,
@@ -794,9 +804,10 @@ func TestServeMux(t *testing.T) {
 	mux := server.ServeMux()
 
 	tests := []struct {
-		name   string
-		method string
-		path   string
+		name         string
+		method       string
+		path         string
+		wantNotFound bool
 	}{
 		{
 			name:   "find route",
@@ -809,9 +820,25 @@ func TestServeMux(t *testing.T) {
 			path:   "/ipni/v0/relay/ingest/test/",
 		},
 		{
+			name:   "ingest without context or slash route, from older clients",
+			method: http.MethodPut,
+			path:   "/ipni/v0/relay/ingest/test",
+		},
+		{
 			name:   "ingest with context route",
 			method: http.MethodPut,
 			path:   "/ipni/v0/relay/ingest/test/context",
+		},
+		{
+			name:         "ingest below a context is not a route",
+			method:       http.MethodPut,
+			path:         "/ipni/v0/relay/ingest/test/context/more",
+			wantNotFound: true,
+		},
+		{
+			name:   "delete provider empty context route",
+			method: http.MethodDelete,
+			path:   "/ipni/v0/relay/ingest/test/",
 		},
 		{
 			name:   "delete provider context route",
@@ -830,6 +857,10 @@ func TestServeMux(t *testing.T) {
 			req := httptest.NewRequest(tt.method, tt.path, nil)
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, req)
+			if tt.wantNotFound {
+				assert.Equal(t, http.StatusNotFound, w.Code)
+				return
+			}
 			assert.NotEqual(t, http.StatusNotFound, w.Code, "Route should be registered")
 			assert.NotEqual(t, http.StatusMethodNotAllowed, w.Code, "Route should be allowed")
 		})
