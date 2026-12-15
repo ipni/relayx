@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -250,7 +251,7 @@ func TestClientPut(t *testing.T) {
 			entries: []multihash.Multihash{mh},
 			serverResponse: func(w http.ResponseWriter, r *http.Request) {
 				assert.Equal(t, http.MethodPut, r.Method)
-				assert.Equal(t, r.URL.Path, "/ingest/"+validPeerID.String())
+				assert.Equal(t, "/ingest/"+validPeerID.String()+"/", r.URL.Path)
 				assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
 
 				var req IngestPutRequest
@@ -480,6 +481,17 @@ func TestClientRemoveProviderContext(t *testing.T) {
 			expectError:   true,
 			errorContains: "failed to recode unsuccessful response",
 		},
+		{
+			name:       "empty context ID has a path with a trailing slash",
+			providerID: validPeerID,
+			contextID:  nil,
+			serverResponse: func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodDelete, r.Method)
+				assert.Equal(t, "/ingest/"+validPeerID.String()+"/", r.URL.Path)
+				w.WriteHeader(http.StatusAccepted)
+			},
+			expectError: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -501,6 +513,59 @@ func TestClientRemoveProviderContext(t *testing.T) {
 				assert.NoError(t, err)
 			}
 		})
+	}
+}
+
+// The client and the server's routes agree on the path of a context, the
+// empty one included: a put stores under that context, and a removal removes
+// only that context, never the whole provider.
+func TestClientContextRouting(t *testing.T) {
+	validPeerID, err := peer.Decode("12D3KooWBhL7RVxcJdwQU9aVvA8QJjLvTjq5GfJvjCL3bDQNZJXM")
+	require.NoError(t, err)
+	mh, err := multihash.Sum([]byte("fish"), multihash.SHA2_256, -1)
+	require.NoError(t, err)
+
+	// The server address may end with a slash, or carry a query.
+	for _, addrSuffix := range []string{"/ipni/v0/relay", "/ipni/v0/relay/", "/ipni/v0/relay?x=1"} {
+		// 0xfb 0xff encodes to "-_8=", with every character base64.URLEncoding
+		// adds to the plain alphabet.
+		for _, contextID := range [][]byte{nil, []byte("test-context"), {0xfb, 0xff}} {
+			t.Run(fmt.Sprintf("addr=%s,context=%x", addrSuffix, contextID), func(t *testing.T) {
+				var put, removed [][]byte
+				mock := &MockDelegate{
+					PutFunc: func(v indexer.Value, _ ...multihash.Multihash) error {
+						assert.Equal(t, validPeerID, v.ProviderID)
+						put = append(put, v.ContextID)
+						return nil
+					},
+					RemoveProviderContextFunc: func(pid peer.ID, ctxID []byte) error {
+						assert.Equal(t, validPeerID, pid)
+						removed = append(removed, ctxID)
+						return nil
+					},
+					RemoveProviderFunc: func(context.Context, peer.ID) error {
+						t.Error("provider removed")
+						return nil
+					},
+				}
+				server, err := NewServer(WithDelegateIndexer(mock))
+				require.NoError(t, err)
+				httpServer := httptest.NewServer(server.ServeMux())
+				t.Cleanup(httpServer.Close)
+
+				client, err := NewClient(WithServerAddr(httpServer.URL + addrSuffix))
+				require.NoError(t, err)
+				require.NoError(t, client.Put(indexer.Value{ProviderID: validPeerID, ContextID: contextID, MetadataBytes: []byte("metadata")}, mh))
+				require.NoError(t, client.RemoveProviderContext(validPeerID, contextID))
+				// Close waits for the handlers, before their results are read.
+				httpServer.Close()
+
+				require.Len(t, put, 1)
+				assert.Equal(t, string(contextID), string(put[0]))
+				require.Len(t, removed, 1)
+				assert.Equal(t, string(contextID), string(removed[0]))
+			})
+		}
 	}
 }
 

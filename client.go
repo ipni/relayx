@@ -60,8 +60,35 @@ func (c *Client) Get(multihash multihash.Multihash) ([]indexer.Value, bool, erro
 	}
 }
 
+// contextEndpoint returns the URL of the records of a provider under one
+// context, ingest/{provider_id}/{context_id}. The empty context ID is a valid
+// context, and its URL ends with the slash after the provider ID: url.JoinPath
+// drops an empty last element, and without the slash the URL would address
+// the whole provider.
+//
+// The slash goes on the URL's path, so that a query or fragment in the server
+// address does not take it.
+func (c *Client) contextEndpoint(providerID peer.ID, contextID []byte) (string, error) {
+	u, err := url.Parse(c.serverAddr)
+	if err != nil {
+		return "", err
+	}
+	u = u.JoinPath(
+		"ingest",
+		providerID.String(),
+		base64.URLEncoding.EncodeToString(contextID),
+	)
+	if len(contextID) == 0 {
+		u.Path += "/"
+		if u.RawPath != "" {
+			u.RawPath += "/"
+		}
+	}
+	return u.String(), nil
+}
+
 func (c *Client) Put(iv indexer.Value, entries ...multihash.Multihash) error {
-	endpoint, err := url.JoinPath(c.serverAddr, "ingest", iv.ProviderID.String(), base64.URLEncoding.EncodeToString(iv.ContextID))
+	endpoint, err := c.contextEndpoint(iv.ProviderID, iv.ContextID)
 	if err != nil {
 		return err
 	}
@@ -125,7 +152,7 @@ func (c *Client) RemoveProvider(ctx context.Context, id peer.ID) error {
 }
 
 func (c *Client) RemoveProviderContext(providerID peer.ID, contextID []byte) error {
-	endpoint, err := url.JoinPath(c.serverAddr, "ingest", providerID.String(), base64.URLEncoding.EncodeToString(contextID))
+	endpoint, err := c.contextEndpoint(providerID, contextID)
 	if err != nil {
 		return err
 	}
