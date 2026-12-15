@@ -85,10 +85,11 @@ func (rx *Server) ServeMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /ipni/v0/relay/find/{multihash}", rx.findGetHandler)
 	mux.HandleFunc("PUT /ipni/v0/relay/ingest/{provider_id}", rx.ingestPutHandler)
-	mux.HandleFunc("PUT /ipni/v0/relay/ingest/{provider_id}/", rx.ingestPutHandler)
+	mux.HandleFunc("PUT /ipni/v0/relay/ingest/{provider_id}/{$}", rx.ingestPutHandler)
 	mux.HandleFunc("PUT /ipni/v0/relay/ingest/{provider_id}/{context_id}", rx.ingestPutHandler)
-	mux.HandleFunc("DELETE /ipni/v0/relay/ingest/{provider_id}/{context_id}", rx.ingestDeleteProviderContextHandler)
 	mux.HandleFunc("DELETE /ipni/v0/relay/ingest/{provider_id}", rx.ingestDeleteProviderHandler)
+	mux.HandleFunc("DELETE /ipni/v0/relay/ingest/{provider_id}/{$}", rx.ingestDeleteProviderContextHandler)
+	mux.HandleFunc("DELETE /ipni/v0/relay/ingest/{provider_id}/{context_id}", rx.ingestDeleteProviderContextHandler)
 	mux.HandleFunc("GET /ipni/v0/relay/metering", rx.meteringStatsHandler)
 	mux.HandleFunc("GET /ipni/v0/relay/metering/providers", rx.meteringProvidersHandler)
 	mux.HandleFunc("GET /ipni/v0/relay/metering/providers/{provider_id}", rx.meteringProviderHandler)
@@ -101,21 +102,25 @@ func (rx *Server) ServeMux() *http.ServeMux {
 	return mux
 }
 
-func (rx *Server) ingestPutHandler(w http.ResponseWriter, r *http.Request) {
-	pidPath := r.PathValue("provider_id")
-	providerID, err := peer.Decode(pidPath)
+// providerContextFromPath reads the provider ID and the context ID from the
+// path of a context route. A path without a context ID gives the empty
+// context ID, which is a valid context.
+func providerContextFromPath(r *http.Request) (peer.ID, []byte, error) {
+	providerID, err := peer.Decode(r.PathValue("provider_id"))
 	if err != nil || providerID.Validate() != nil {
-		rx.writeJson(w, http.StatusBadRequest, ErrorResponse{
-			Error: "invalid provider ID",
-		})
-		return
+		return "", nil, errors.New("invalid provider ID")
 	}
-	ctxidPath := r.PathValue("context_id")
-	contextID, err := base64.URLEncoding.DecodeString(ctxidPath)
+	contextID, err := base64.URLEncoding.DecodeString(r.PathValue("context_id"))
 	if err != nil {
-		rx.writeJson(w, http.StatusBadRequest, ErrorResponse{
-			Error: "invalid context ID",
-		})
+		return "", nil, errors.New("invalid context ID")
+	}
+	return providerID, contextID, nil
+}
+
+func (rx *Server) ingestPutHandler(w http.ResponseWriter, r *http.Request) {
+	providerID, contextID, err := providerContextFromPath(r)
+	if err != nil {
+		rx.writeJson(w, http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 		return
 	}
 
@@ -144,20 +149,9 @@ func (rx *Server) ingestPutHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (rx *Server) ingestDeleteProviderContextHandler(w http.ResponseWriter, r *http.Request) {
-	pidPath := r.PathValue("provider_id")
-	providerID, err := peer.Decode(pidPath)
-	if err != nil || providerID.Validate() != nil {
-		rx.writeJson(w, http.StatusBadRequest, ErrorResponse{
-			Error: "invalid provider ID",
-		})
-		return
-	}
-	ctxidPath := r.PathValue("context_id")
-	contextID, err := base64.URLEncoding.DecodeString(ctxidPath)
-	if err != nil || len(contextID) == 0 {
-		rx.writeJson(w, http.StatusBadRequest, ErrorResponse{
-			Error: "invalid context ID",
-		})
+	providerID, contextID, err := providerContextFromPath(r)
+	if err != nil {
+		rx.writeJson(w, http.StatusBadRequest, ErrorResponse{Error: err.Error()})
 		return
 	}
 	if err := rx.delegate.RemoveProviderContext(providerID, contextID); err != nil {
