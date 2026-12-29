@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'main'
+      - 'test-delete-empty-multihashes'
     tags:
       - 'v*'
   pull_request:
